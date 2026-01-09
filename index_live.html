@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0"
+    />
+    <title>Matrix Runner</title>
+    <script src="https://cdn.jsdelivr.net/npm/@farcade/game-sdk@0.3.0/dist/index.min.js"></script>
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        background: #000;
+        overflow: hidden;
+        font-family: "Courier New", monospace;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #gameContainer {
+        position: fixed;
+        max-width: 500px;
+        width: 100%;
+        height: 100vh;
+        overflow: hidden;
+        background: #000;
+        touch-action: none;
+      }
+      #gameCanvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      #header {
+        position: fixed;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: 500px;
+        width: 100%;
+        background: #000;
+        color: #00ff00;
+        padding: 10px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        text-align: center; /* Centered text */
+        border-bottom: 3px solid #00ff00;
+        text-shadow: 0 0 5px #00ff00;
+        font-size: 20px;
+        z-index: 10;
+      }
+      #scoreDisplay {
+        margin: 0; /* Remove margin to ensure centering */
+      }
+      #startScreen,
+      #restartScreen {
+        position: fixed;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 100%;
+        max-width: 500px;
+        height: 100%;
+        background: rgba(0, 0, 0, 1);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        color: #00ff00;
+        text-align: center;
+        padding: 20px;
+        text-shadow: 0 0 5px #00ff00;
+        border: 3px solid #00ff00;
+        box-sizing: border-box;
+        z-index: 30;
+      }
+      #startScreen h1 {
+        font-size: 48px;
+        color: #00ff00;
+        text-shadow: 0 0 10px #00ff00;
+        letter-spacing: 4px;
+        line-height: 1.2;
+      }
+      #restartScreen h1 {
+        font-size: 36px;
+        color: #00ff00;
+        text-shadow: 0 0 10px #00ff00;
+        letter-spacing: 2px;
+        line-height: 1.2;
+      }
+      #startScreen p,
+      #restartScreen p {
+        line-height: 1.5;
+        font-size: 18px;
+        margin: 10px 10px;
+      }
+      #startButton,
+      #restartButton {
+        padding: 15px 30px;
+        font-size: 24px;
+        background: #000;
+        border: 3px solid #00ff00;
+        color: #00ff00;
+        cursor: pointer;
+        margin: 10px;
+        border-radius: 0;
+        text-shadow: 0 0 5px #00ff00;
+        font-family: "Courier New", monospace;
+        transition: all 0.3s;
+      }
+      #startButton:hover,
+      #restartButton:hover {
+        background: #00ff00;
+        color: #000;
+        text-shadow: none;
+      }
+      #specialAbilityButton {
+        position: absolute;
+        left: 5px;
+        top: 75%;
+        transform: translateY(-50%);
+        width: 60px;
+        height: 60px;
+        background: #00ff00;
+        border: 3px solid #00ff00;
+        color: #000;
+        text-shadow: none;
+        font-family: "Courier New", monospace;
+        font-size: 24px;
+        border-radius: 50%;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        cursor: pointer;
+        z-index: 15;
+        transition: all 0.3s;
+      }
+      #specialAbilityButton.active {
+        background: #000;
+        color: #00ff00;
+        text-shadow: 0 0 5px #00ff00;
+      }
+      #specialAbilityButton.disabled {
+        background: #000;
+        border-color: #00ff00;
+        color: #00ff00;
+        cursor: not-allowed;
+        text-shadow: 0 0 5px #00ff00;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="gameContainer">
+      <canvas id="gameCanvas"></canvas>
+      <div id="header">
+        <span>Score: <span id="scoreDisplay">0</span></span>
+      </div>
+      <div id="startScreen">
+        <h1>MATRIX RUNNER</h1>
+        <p>Escape the Digital Abyss! How far can you go?</p>
+        <p id="controlsText"></p>
+        <button id="startButton">CONNECT</button>
+      </div>
+      <div id="restartScreen" style="display: none">
+        <h1>DATA CORRUPTED</h1>
+        <p>Final Score: <span id="finalScore"></span></p>
+        <button id="restartButton">RETRY</button>
+      </div>
+      <button id="specialAbilityButton">⚡</button>
+    </div>
+
+    <script>
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const gameContainer = document.getElementById("gameContainer");
+      const header = document.getElementById("header");
+      const startScreen = document.getElementById("startScreen");
+      const startButton = document.getElementById("startButton");
+      const restartScreen = document.getElementById("restartScreen");
+      const scoreDisplay = document.getElementById("scoreDisplay");
+      const specialAbilityButton = document.getElementById(
+        "specialAbilityButton"
+      );
+      const controlsText = document.getElementById("controlsText");
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = gameContainer.clientWidth * dpr;
+      canvas.height = gameContainer.clientHeight * dpr;
+      ctx.scale(dpr, dpr);
+      const WIDTH = gameContainer.clientWidth;
+      const HEIGHT = gameContainer.clientHeight;
+
+      let player = {
+        x: 40,
+        y: HEIGHT - 60,
+        width: 45,
+        height: 45,
+        velocity: 0,
+        gravity: 0.6,
+        jumpPower: -22,
+        doubleJumpPower: -18,
+        isJumping: false,
+        isDucking: false,
+        jumpCount: 0,
+        maxJumps: 2,
+      };
+
+      let specialAbility = {
+        available: true,
+        active: false,
+        startTime: 0,
+        duration: 3000,
+      };
+
+      let obstacles = [];
+      let coins = [];
+      let gameSpeed = 2;
+      let maxGameSpeed = 6;
+      let minObstacleGap = 1200;
+      let score = 0;
+      let gameOver = false;
+      let gameStarted = false;
+      let lastSpawnTime = 0;
+      let spawnInterval = 1000;
+      let lastSpawnType = null;
+      let animationFrameId = null;
+      let lastJumpTapTime = 0;
+      let isWarpcast = /Warpcast/i.test(navigator.userAgent);
+      const isMobile =
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+          navigator.userAgent
+        );
+
+      const codeChars = "01ABCDEFGHIJKLMNOPQRSTUVWXYZ₿";
+      let codeDrops = [];
+      const dropCount = isMobile
+        ? Math.floor(WIDTH / 20)
+        : Math.floor(WIDTH / 15);
+      for (let i = 0; i < dropCount; i++) {
+        codeDrops.push({
+          x: i * (WIDTH / dropCount),
+          y: Math.random() * HEIGHT,
+          speed: 1 + Math.random() * 3,
+          size: 10 + Math.random() * 20,
+          opacity: 0.2 + Math.random() * 0.6,
+        });
+      }
+
+      let audioContext;
+      let jumpSound1, jumpSound2, bgMusic1, coinSound;
+      let audioInitialized = false;
+
+      function initAudio() {
+        try {
+          if (audioInitialized) return;
+          if (!audioContext) {
+            audioContext = new (window.AudioContext ||
+              window.webkitAudioContext)();
+          }
+          jumpSound1 = new Audio(
+            "https://lqy3lriiybxcejon.public.blob.vercel-storage.com/2xr5QS1B3U7h/matrix1-gfKcPXQcEhYCzKIQUxVNYnHtJlaJPZ.mpeg?H7Jw"
+          );
+          jumpSound1.volume = 0.5;
+          jumpSound1.load();
+          jumpSound2 = new Audio(
+            "https://lqy3lriiybxcejon.public.blob.vercel-storage.com/2xr5QS1B3U7h/matrix1-gfKcPXQcEhYCzKIQUxVNYnHtJlaJPZ.mpeg?H7Jw"
+          );
+          jumpSound2.volume = 0.5;
+          jumpSound2.load();
+          bgMusic1 = new Audio(
+            "https://lqy3lriiybxcejon.public.blob.vercel-storage.com/2xr5QS1B3U7h/matrix2-4dB5L4Mg7uCT5Vd8jBzQZKXwg4mTvI.mpeg?YOVy"
+          );
+          bgMusic1.loop = true;
+          bgMusic1.volume = 0.3;
+          bgMusic1.load();
+          coinSound = new Audio(
+            "https://lqy3lriiybxcejon.public.blob.vercel-storage.com/2xr5QS1B3U7h/retro-coin-aA5ZwtlLuDFmOjX1CPXCQXZpG207KQ.mp3?3jjZ"
+          );
+          coinSound.volume = 0.6;
+          coinSound.load();
+          audioInitialized = true;
+          console.log("Audio initialized successfully");
+        } catch (e) {
+          console.error("Audio initialization failed:", e);
+        }
+      }
+
+      // Set controls text based on device
+      if (isMobile || isWarpcast) {
+        controlsText.innerHTML =
+          "Tap to jump, tap again for double jump.<br>Swipe down to duck or fast fall.<br>Tap ⚡ for special ability (once).";
+      } else {
+        controlsText.innerHTML =
+          "W/Space to jump, again for double jump.<br>S to duck or fast fall.<br>E for special ability (once).";
+      }
+
+      let upPressed = false;
+      let downPressed = false;
+      let ePressed = false;
+      let touchStartTime = 0;
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let touchMoved = false;
+
+      function handleTouchStart(e) {
+        e.preventDefault();
+        const touch = e.touches[0];
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+        touchStartTime = Date.now();
+        touchMoved = false;
+        if (gameStarted) {
+          if (player.jumpCount < player.maxJumps) {
+            jump(player.jumpCount === 0 ? "single" : "double");
+            lastJumpTapTime = Date.now();
+          }
+        }
+      }
+
+      function handleTouchMove(e) {
+        if (!gameStarted) return;
+        e.preventDefault();
+        const touch = e.touches[0];
+        const deltaY = touch.clientY - touchStartY;
+        if (Math.abs(deltaY) > 5) {
+          touchMoved = true;
+        }
+        if (deltaY > 10 && touchMoved) {
+          if (player.isJumping) {
+            fastFall();
+          } else {
+            duck();
+          }
+        }
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+      }
+
+      function handleTouchEnd(e) {
+        e.preventDefault();
+        player.isDucking = false;
+        touchStartTime = 0;
+      }
+
+      function handleClick(e) {
+        if (!gameStarted || (!isWarpcast && !isMobile)) return;
+        if (player.jumpCount < player.maxJumps) {
+          jump(player.jumpCount === 0 ? "single" : "double");
+          lastJumpTapTime = Date.now();
+        }
+      }
+
+      if (!isMobile) {
+        document.addEventListener("keydown", (e) => {
+          if (e.code === "KeyE" && !ePressed) {
+            ePressed = true;
+            if (specialAbility.available && !specialAbility.active) {
+              activateSpecialAbility();
+            }
+          }
+          if ((e.code === "KeyW" || e.code === "Space") && !upPressed) {
+            upPressed = true;
+            if (player.jumpCount === 0) jump("single");
+            else if (player.jumpCount === 1) jump("double");
+          }
+          if (e.code === "KeyS" && !downPressed) {
+            downPressed = true;
+            if (player.isJumping) {
+              fastFall();
+            } else {
+              duck();
+            }
+          }
+        });
+        document.addEventListener("keyup", (e) => {
+          if (e.code === "KeyE") ePressed = false;
+          if (e.code === "KeyS") {
+            downPressed = false;
+            player.isDucking = false;
+          }
+          if (e.code === "KeyW" || e.code === "Space") upPressed = false;
+        });
+      }
+
+      if (isMobile || isWarpcast) {
+        canvas.addEventListener("touchstart", handleTouchStart, {
+          passive: false,
+        });
+        canvas.addEventListener("touchmove", handleTouchMove, {
+          passive: false,
+        });
+        canvas.addEventListener("touchend", handleTouchEnd, { passive: false });
+        if (isWarpcast) {
+          document.addEventListener("click", handleClick);
+          gameContainer.addEventListener("click", handleClick);
+        }
+      }
+
+      function activateSpecialAbility() {
+        specialAbility.active = true;
+        specialAbility.available = false;
+        specialAbility.startTime = Date.now();
+        specialAbilityButton.classList.add("active");
+        specialAbilityButton.classList.remove("disabled");
+        specialAbilityButton.textContent = "10";
+        try {
+          if (window.FarcadeSDK?.singlePlayer?.actions?.hapticFeedback) {
+            window.FarcadeSDK.singlePlayer.actions.hapticFeedback();
+          }
+        } catch (e) {
+          console.error("Haptic feedback failed:", e);
+        }
+      }
+
+      specialAbilityButton.addEventListener("click", () => {
+        if (specialAbility.available && !specialAbility.active) {
+          activateSpecialAbility();
+        }
+      });
+
+      startButton.addEventListener("click", () => {
+        try {
+          initAudio();
+        } catch (e) {
+          console.error("Audio initialization failed:", e);
+        }
+        startScreen.style.display = "none";
+        startGame();
+      });
+
+      if (window.FarcadeSDK) {
+        window.FarcadeSDK.on("play_again", () => restartGame());
+        window.FarcadeSDK.on("toggle_mute", (data) => {
+          const isMuted = data?.isMuted ?? false;
+          try {
+            if (bgMusic1) bgMusic1.muted = isMuted;
+            if (jumpSound1) jumpSound1.muted = isMuted;
+            if (jumpSound2) jumpSound2.muted = isMuted;
+            if (coinSound) coinSound.muted = isMuted;
+          } catch (e) {
+            console.error("Audio mute failed:", e);
+          }
+        });
+      }
+
+      function jump(type) {
+        if (player.isDucking || player.jumpCount >= player.maxJumps) return;
+        try {
+          if (type === "single" && player.jumpCount === 0) {
+            player.velocity = player.jumpPower;
+            if (jumpSound1 && audioInitialized) {
+              jumpSound1.currentTime = 0;
+              jumpSound1
+                .play()
+                .catch((e) => console.error("Jump 1 playback failed:", e));
+            }
+          } else if (type === "double" && player.jumpCount === 1) {
+            player.velocity = player.doubleJumpPower;
+            if (jumpSound2 && audioInitialized) {
+              jumpSound2.currentTime = 0;
+              jumpSound2
+                .play()
+                .catch((e) => console.error("Jump 2 playback failed:", e));
+            }
+          }
+          player.isJumping = true;
+          player.jumpCount++;
+          if (window.FarcadeSDK?.singlePlayer?.actions?.hapticFeedback) {
+            window.FarcadeSDK.singlePlayer.actions.hapticFeedback();
+          }
+        } catch (e) {
+          console.error("Jump error:", e);
+        }
+      }
+
+      function duck() {
+        if (!player.isJumping) player.isDucking = true;
+      }
+
+      function fastFall() {
+        if (player.isJumping) player.velocity = 20;
+      }
+
+      function createObstacle() {
+        if (lastSpawnType === "obstacle") return;
+        const lastObject =
+          obstacles[obstacles.length - 1] || coins[coins.length - 1];
+        if (
+          lastObject &&
+          lastObject.x +
+            (lastObject.width || lastObject.size) +
+            minObstacleGap >
+            WIDTH
+        )
+          return;
+        let obstacle;
+        const type = Math.random() > 0.5 ? "ground" : "ceiling";
+        if (type === "ground") {
+          const height = Math.min(250 + Math.random() * 50, 300);
+          obstacle = {
+            x: WIDTH,
+            y: HEIGHT - height,
+            width: 40,
+            height,
+            type: "ground",
+          };
+        } else {
+          obstacle = {
+            x: WIDTH,
+            y: 0,
+            width: 40,
+            height: HEIGHT - 30,
+            type: "ceiling",
+          };
+        }
+        obstacles.push(obstacle);
+        lastSpawnType = "obstacle";
+        lastSpawnTime = Date.now();
+      }
+
+      function createCoin() {
+        if (lastSpawnType === "coin") return;
+        const lastObject =
+          obstacles[obstacles.length - 1] || coins[coins.length - 1];
+        if (
+          lastObject &&
+          lastObject.x +
+            (lastObject.width || lastObject.size) +
+            minObstacleGap >
+            WIDTH
+        )
+          return;
+        const heightLevels = [HEIGHT - 300, HEIGHT - 400, HEIGHT - 500];
+        const y = heightLevels[Math.floor(Math.random() * heightLevels.length)];
+        const coin = { x: WIDTH, y, size: 30 };
+        coins.push(coin);
+        lastSpawnType = "coin";
+        lastSpawnTime = Date.now();
+      }
+
+      function update() {
+        if (!gameStarted || gameOver) return;
+
+        if (specialAbility.active) {
+          const elapsed = Date.now() - specialAbility.startTime;
+          const remaining = Math.ceil(
+            (specialAbility.duration - elapsed) / 1000
+          );
+          specialAbilityButton.textContent = remaining > 0 ? remaining : "0";
+          if (elapsed >= specialAbility.duration) {
+            specialAbility.active = false;
+            specialAbilityButton.classList.remove("active");
+            specialAbilityButton.classList.add("disabled");
+            specialAbilityButton.textContent = "⚡";
+          }
+        }
+
+        player.velocity += player.gravity;
+        player.y += player.velocity;
+        if (player.y >= HEIGHT - (player.isDucking ? 30 : 60)) {
+          player.y = HEIGHT - (player.isDucking ? 30 : 60);
+          player.velocity = 0;
+          player.isJumping = false;
+          player.jumpCount = 0;
+        }
+
+        gameSpeed = Math.min(gameSpeed + 0.005, maxGameSpeed);
+        obstacles.forEach((obstacle) => (obstacle.x -= gameSpeed));
+        coins.forEach((coin) => (coin.x -= gameSpeed));
+
+        if (Date.now() - lastSpawnTime > spawnInterval) {
+          if (lastSpawnType === "coin" || !lastSpawnType) {
+            createObstacle();
+          } else {
+            createCoin();
+          }
+        }
+
+        obstacles = obstacles.filter((ob) => ob.x + ob.width > 0);
+        coins = coins.filter((coin) => coin.x + coin.size > 0);
+
+        codeDrops.forEach((drop) => {
+          drop.y += drop.speed;
+          if (drop.y > HEIGHT + drop.size) {
+            drop.y = -drop.size;
+            drop.speed = 1 + Math.random() * 3;
+            drop.opacity = 0.2 + Math.random() * 0.6;
+          }
+        });
+
+        const playerWidth = player.isDucking ? 30 : 45;
+        const playerHeight = player.isDucking ? 15 : 45;
+
+        if (!specialAbility.active) {
+          for (let obstacle of obstacles) {
+            if (
+              player.x + playerWidth > obstacle.x &&
+              player.x < obstacle.x + obstacle.width &&
+              player.y + playerHeight > obstacle.y &&
+              player.y < obstacle.y + obstacle.height
+            ) {
+              gameOver = true;
+              gameStarted = false;
+              restartScreen.style.display = "flex";
+              restartScreen.querySelector("#finalScore").textContent =
+                Math.floor(score);
+              document.getElementById("restartButton").onclick = () => {
+                restartScreen.style.display = "none";
+                restartGame();
+              };
+              try {
+                if (window.FarcadeSDK?.singlePlayer?.actions?.gameOver) {
+                  window.FarcadeSDK.singlePlayer.actions.gameOver({
+                    score: Math.floor(score),
+                  });
+                }
+              } catch (e) {
+                console.error("Game over SDK call failed:", e);
+              }
+              return;
+            }
+          }
+        }
+
+        coins.forEach((coin, index) => {
+          if (
+            player.x + playerWidth > coin.x &&
+            player.x < coin.x + coin.size &&
+            player.y + playerHeight > coin.y &&
+            player.y < coin.y + coin.size
+          ) {
+            score += 500;
+            coins.splice(index, 1);
+            try {
+              if (coinSound && audioInitialized) {
+                coinSound.currentTime = 0;
+                coinSound
+                  .play()
+                  .catch((e) =>
+                    console.error("Coin sound playback failed:", e)
+                  );
+              }
+              if (window.FarcadeSDK?.singlePlayer?.actions?.hapticFeedback) {
+                window.FarcadeSDK.singlePlayer.actions.hapticFeedback();
+              }
+            } catch (e) {
+              console.error("Coin collection error:", e);
+            }
+          }
+        });
+
+        score += gameSpeed / 10;
+        scoreDisplay.textContent = Math.floor(score);
+      }
+
+      function draw() {
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        codeDrops.forEach((drop) => {
+          ctx.fillStyle = `rgba(0, 255, 0, ${drop.opacity})`;
+          ctx.font = `${drop.size}px Courier New`;
+          const char = codeChars[Math.floor(Math.random() * codeChars.length)];
+          ctx.fillText(char, drop.x, drop.y);
+        });
+
+        ctx.fillStyle = "#00FF00";
+        ctx.fillRect(0, HEIGHT - 20, WIDTH, 20);
+        ctx.fillStyle = "#006400";
+        for (let i = 0; i < WIDTH; i += 20) {
+          ctx.fillRect(i, HEIGHT - 20, 10, 10);
+        }
+
+        obstacles.forEach((obstacle) => {
+          ctx.fillStyle = "#00FF00";
+          ctx.fillRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+          ctx.fillStyle = "#000";
+          ctx.fillRect(
+            obstacle.x + 5,
+            obstacle.y + 5,
+            obstacle.width - 10,
+            obstacle.height - 10
+          );
+        });
+
+        coins.forEach((coin) => {
+          ctx.fillStyle = `rgba(0, 255, 0, 0.3)`;
+          ctx.beginPath();
+          ctx.arc(
+            coin.x + coin.size / 2,
+            coin.y - coin.size / 2,
+            coin.size,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+          ctx.fillStyle = `rgba(0, 255, 0, 0.5)`;
+          ctx.beginPath();
+          ctx.arc(
+            coin.x + coin.size / 2,
+            coin.y - coin.size / 2,
+            coin.size / 1.5,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+          ctx.fillStyle = `rgba(0, 255, 0, 0.7)`;
+          ctx.beginPath();
+          ctx.arc(
+            coin.x + coin.size / 2,
+            coin.y - coin.size / 2,
+            coin.size / 2,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+          ctx.fillStyle = "#000";
+          ctx.font = `${coin.size}px Courier New`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("₿", coin.x + coin.size / 2, coin.y - coin.size / 2);
+          ctx.textAlign = "left";
+          ctx.textBaseline = "alphabetic";
+        });
+
+        const playerWidth = player.isDucking ? 30 : 45;
+        const playerHeight = player.isDucking ? 15 : 45;
+        ctx.fillStyle = "#00FF00";
+        ctx.fillRect(player.x, player.y, playerWidth, playerHeight);
+        if (specialAbility.active) {
+          ctx.strokeStyle = `rgba(0, 255, 0, 0.5)`;
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.arc(
+            player.x + playerWidth / 2,
+            player.y + playerHeight / 2,
+            playerWidth * 1.2 + 5,
+            0,
+            Math.PI * 2
+          );
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(0, 255, 0, 0.9)`;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(
+            player.x + playerWidth / 2,
+            player.y + playerHeight / 2,
+            playerWidth * 1.2,
+            0,
+            Math.PI * 2
+          );
+          ctx.stroke();
+          ctx.fillStyle = `rgba(0, 255, 0, 0.7)`;
+          ctx.font = "12px Courier New";
+          for (let i = 0; i < 8; i++) {
+            const angle = (i / 8) * Math.PI * 2 + Date.now() / 500;
+            const x =
+              player.x +
+              playerWidth / 2 +
+              Math.cos(angle) * (playerWidth * 1.3);
+            const y =
+              player.y +
+              playerHeight / 2 +
+              Math.sin(angle) * (playerWidth * 1.3);
+            ctx.fillText(
+              codeChars[Math.floor(Math.random() * codeChars.length)],
+              x,
+              y
+            );
+          }
+        }
+        ctx.fillStyle = "#000";
+        const eyeSize = 4;
+        const eyeOffsetX = playerWidth * 0.25;
+        const eyeOffsetY = playerHeight * 0.25;
+        ctx.beginPath();
+        ctx.arc(
+          player.x + eyeOffsetX,
+          player.y + eyeOffsetY,
+          eyeSize,
+          0,
+          Math.PI * 2
+        );
+        ctx.arc(
+          player.x + playerWidth - eyeOffsetX,
+          player.y + eyeOffsetY,
+          eyeSize,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+
+      function startGame() {
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        gameStarted = true;
+        gameOver = false;
+        header.style.display = "flex";
+        specialAbilityButton.style.display = "block";
+        specialAbility.available = true;
+        specialAbility.active = false;
+        specialAbilityButton.classList.remove("active", "disabled");
+        specialAbilityButton.textContent = "⚡";
+        player.x = 40;
+        player.y = HEIGHT - 60;
+        player.velocity = 0;
+        player.isJumping = false;
+        player.isDucking = false;
+        player.jumpCount = 0;
+        obstacles = [];
+        coins = [];
+        gameSpeed = 2;
+        score = 0;
+        lastSpawnTime = Date.now();
+        lastSpawnType = null;
+        scoreDisplay.textContent = "0";
+        try {
+          if (bgMusic1 && audioInitialized) {
+            bgMusic1.currentTime = 0;
+            bgMusic1
+              .play()
+              .catch((e) =>
+                console.error("Background music playback failed:", e)
+              );
+          }
+        } catch (e) {
+          console.error("Music playback error:", e);
+        }
+        try {
+          if (window.FarcadeSDK?.singlePlayer?.actions?.ready) {
+            window.FarcadeSDK.singlePlayer.actions.ready();
+          }
+        } catch (e) {
+          console.error("Start game SDK call failed:", e);
+        }
+        gameLoop();
+      }
+
+      function restartGame() {
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        gameOver = false;
+        gameStarted = false;
+        player.x = 40;
+        player.y = HEIGHT - 60;
+        player.velocity = 0;
+        player.isJumping = false;
+        player.isDucking = false;
+        player.jumpCount = 0;
+        specialAbility.available = true;
+        specialAbility.active = false;
+        specialAbilityButton.style.display = "none";
+        specialAbilityButton.classList.remove("active", "disabled");
+        specialAbilityButton.textContent = "⚡";
+        obstacles = [];
+        coins = [];
+        gameSpeed = 2;
+        score = 0;
+        lastSpawnTime = Date.now();
+        lastSpawnType = null;
+        scoreDisplay.textContent = "0";
+        header.style.display = "none";
+        startScreen.style.display = "flex";
+        restartScreen.style.display = "none";
+        try {
+          if (bgMusic1) {
+            bgMusic1.pause();
+            bgMusic1.currentTime = 0;
+          }
+        } catch (e) {
+          console.error("Music pause error:", e);
+        }
+      }
+
+      function gameLoop() {
+        update();
+        draw();
+        animationFrameId = requestAnimationFrame(gameLoop);
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        console.log("DOM loaded, game initializing...");
+        specialAbilityButton.style.display = "none";
+      });
+
+      window.addEventListener("resize", () => {
+        canvas.width = gameContainer.clientWidth * dpr;
+        canvas.height = gameContainer.clientHeight * dpr;
+        ctx.scale(dpr, dpr);
+      });
+
+      window.addEventListener("unload", () => {
+        try {
+          if (bgMusic1) {
+            bgMusic1.pause();
+            bgMusic1.src = "";
+          }
+          if (jumpSound1) {
+            jumpSound1.pause();
+            jumpSound1.src = "";
+          }
+          if (jumpSound2) {
+            jumpSound2.pause();
+            jumpSound2.src = "";
+          }
+          if (coinSound) {
+            coinSound.pause();
+            coinSound.src = "";
+          }
+          if (audioContext) {
+            audioContext
+              .close()
+              .catch((e) => console.error("Audio context close failed:", e));
+          }
+        } catch (e) {
+          console.error("Audio cleanup failed:", e);
+        }
+      });
+    </script>
+  </body>
+</html>
